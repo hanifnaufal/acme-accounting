@@ -457,6 +457,57 @@ describe('TicketsService', () => {
           ),
         );
       });
+
+      it('resolves all open tickets when strikeOff is created', async () => {
+        const company = await Company.create({ name: 'test' });
+
+        await User.create({
+          name: 'Accountant',
+          role: UserRole.accountant,
+          companyId: company.id,
+        });
+
+        await User.create({
+          name: 'Secretary',
+          role: UserRole.corporateSecretary,
+          companyId: company.id,
+        });
+
+        await User.create({
+          name: 'Director',
+          role: UserRole.director,
+          companyId: company.id,
+        });
+
+        const managementTicket = await service.create({
+          companyId: company.id,
+          type: TicketType.managementReport,
+        });
+
+        const addressTicket = await service.create({
+          companyId: company.id,
+          type: TicketType.registrationAddressChange,
+        });
+
+        expect(managementTicket.status).toBe(TicketStatus.open);
+        expect(addressTicket.status).toBe(TicketStatus.open);
+
+        const strikeOffTicket = await service.create({
+          companyId: company.id,
+          type: TicketType.strikeOff,
+        });
+
+        expect(strikeOffTicket.status).toBe(TicketStatus.open);
+
+        const allTickets = await service.findAll();
+        const management = allTickets.find((t) => t.id === managementTicket.id);
+        const address = allTickets.find((t) => t.id === addressTicket.id);
+        const strikeoff = allTickets.find((t) => t.id === strikeOffTicket.id);
+
+        expect(management?.status).toBe(TicketStatus.resolved);
+        expect(address?.status).toBe(TicketStatus.resolved);
+        expect(strikeoff?.status).toBe(TicketStatus.open);
+      });
     });
 
     describe('unsupported ticket type', () => {

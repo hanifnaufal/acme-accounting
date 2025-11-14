@@ -4,7 +4,7 @@ import {
   Injectable,
   BadRequestException,
 } from '@nestjs/common';
-import { UniqueConstraintError } from 'sequelize';
+import { UniqueConstraintError, Op } from 'sequelize';
 import { Company } from '../../db/models/Company';
 import {
   Ticket,
@@ -41,16 +41,39 @@ export class TicketsService {
 
     const assignee = await this.findAssignee(companyId, type);
 
+    const transaction = await Ticket.sequelize!.transaction();
+
     let ticket: Ticket;
     try {
-      ticket = await Ticket.create({
-        companyId,
-        assigneeId: assignee.id,
-        category,
-        type,
-        status: TicketStatus.open,
-      });
+      ticket = await Ticket.create(
+        {
+          companyId,
+          assigneeId: assignee.id,
+          category,
+          type,
+          status: TicketStatus.open,
+        },
+        { transaction },
+      );
+
+      if (type === TicketType.strikeOff) {
+        await Ticket.update(
+          { status: TicketStatus.resolved },
+          {
+            where: {
+              companyId,
+              status: TicketStatus.open,
+              id: { [Op.ne]: ticket.id },
+            },
+            transaction,
+          },
+        );
+      }
+
+      await transaction.commit();
     } catch (error) {
+      await transaction.rollback();
+
       if (error instanceof UniqueConstraintError) {
         throw new ConflictException(
           'An open ticket of this type already exists for this company',
