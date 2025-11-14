@@ -399,6 +399,117 @@ describe('TicketsService', () => {
       });
     });
 
+    describe('strikeOff', () => {
+      it('creates strikeOff ticket', async () => {
+        const company = await Company.create({ name: 'test' });
+        const director = await User.create({
+          name: 'Test Director',
+          role: UserRole.director,
+          companyId: company.id,
+        });
+
+        const ticket = await service.create({
+          companyId: company.id,
+          type: TicketType.strikeOff,
+        });
+
+        expect(ticket.category).toBe(TicketCategory.management);
+        expect(ticket.assigneeId).toBe(director.id);
+        expect(ticket.status).toBe(TicketStatus.open);
+      });
+
+      it('if there are multiple directors, throw', async () => {
+        const company = await Company.create({ name: 'test' });
+        await User.create({
+          name: 'Test Director 1',
+          role: UserRole.director,
+          companyId: company.id,
+        });
+        await User.create({
+          name: 'Test Director 2',
+          role: UserRole.director,
+          companyId: company.id,
+        });
+
+        await expect(
+          service.create({
+            companyId: company.id,
+            type: TicketType.strikeOff,
+          }),
+        ).rejects.toEqual(
+          new ConflictException(
+            `Multiple users with role director. Cannot create a ticket`,
+          ),
+        );
+      });
+
+      it('if there is no director, throw', async () => {
+        const company = await Company.create({ name: 'test' });
+
+        await expect(
+          service.create({
+            companyId: company.id,
+            type: TicketType.strikeOff,
+          }),
+        ).rejects.toEqual(
+          new UnprocessableEntityException(
+            `Cannot find user with role director to create a ticket`,
+          ),
+        );
+      });
+
+      it('resolves all open tickets when strikeOff is created', async () => {
+        const company = await Company.create({ name: 'test' });
+
+        await User.create({
+          name: 'Accountant',
+          role: UserRole.accountant,
+          companyId: company.id,
+        });
+
+        await User.create({
+          name: 'Secretary',
+          role: UserRole.corporateSecretary,
+          companyId: company.id,
+        });
+
+        await User.create({
+          name: 'Director',
+          role: UserRole.director,
+          companyId: company.id,
+        });
+
+        const managementTicket = await service.create({
+          companyId: company.id,
+          type: TicketType.managementReport,
+        });
+
+        const addressTicket = await service.create({
+          companyId: company.id,
+          type: TicketType.registrationAddressChange,
+        });
+
+        expect(managementTicket.status).toBe(TicketStatus.open);
+        expect(addressTicket.status).toBe(TicketStatus.open);
+
+        const strikeOffTicket = await service.create({
+          companyId: company.id,
+          type: TicketType.strikeOff,
+        });
+
+        expect(strikeOffTicket.status).toBe(TicketStatus.open);
+
+        const allTickets = await service.findAll();
+        const management = allTickets.find((t) => t.id === managementTicket.id);
+        const address = allTickets.find((t) => t.id === addressTicket.id);
+        const strikeoff = allTickets.find((t) => t.id === strikeOffTicket.id);
+
+        expect(management?.status).toBe(TicketStatus.resolved);
+        expect(address?.status).toBe(TicketStatus.resolved);
+        expect(strikeoff?.status).toBe(TicketStatus.open);
+      });
+    });
+
     describe('unsupported ticket type', () => {
       it('throws BadRequestException for unsupported ticket type', async () => {
         const company = await Company.create({ name: 'test' });
@@ -427,6 +538,12 @@ describe('TicketsService', () => {
         companyId: company.id,
       });
 
+      await User.create({
+        name: 'Director',
+        role: UserRole.director,
+        companyId: company.id,
+      });
+
       const managementTicket = await service.create({
         companyId: company.id,
         type: TicketType.managementReport,
@@ -440,6 +557,13 @@ describe('TicketsService', () => {
       });
 
       expect(addressTicket.type).toBe(TicketType.registrationAddressChange);
+
+      const strikeOffTicket = await service.create({
+        companyId: company.id,
+        type: TicketType.strikeOff,
+      });
+
+      expect(strikeOffTicket.type).toBe(TicketType.strikeOff);
     });
   });
 });

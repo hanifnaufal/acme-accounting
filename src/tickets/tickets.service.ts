@@ -1,5 +1,10 @@
-import { ConflictException, UnprocessableEntityException, Injectable, BadRequestException } from '@nestjs/common';
-import { UniqueConstraintError } from 'sequelize';
+import {
+  ConflictException,
+  UnprocessableEntityException,
+  Injectable,
+  BadRequestException,
+} from '@nestjs/common';
+import { UniqueConstraintError, Op } from 'sequelize';
 import { Company } from '../../db/models/Company';
 import {
   Ticket,
@@ -27,22 +32,48 @@ export class TicketsService {
       case TicketType.registrationAddressChange:
         category = TicketCategory.corporate;
         break;
+      case TicketType.strikeOff:
+        category = TicketCategory.management;
+        break;
       default:
         throw new BadRequestException('Unsupported ticket type');
     }
 
     const assignee = await this.findAssignee(companyId, type);
 
+    const transaction = await Ticket.sequelize!.transaction();
+
     let ticket: Ticket;
     try {
-      ticket = await Ticket.create({
-        companyId,
-        assigneeId: assignee.id,
-        category,
-        type,
-        status: TicketStatus.open,
-      });
+      ticket = await Ticket.create(
+        {
+          companyId,
+          assigneeId: assignee.id,
+          category,
+          type,
+          status: TicketStatus.open,
+        },
+        { transaction },
+      );
+
+      if (type === TicketType.strikeOff) {
+        await Ticket.update(
+          { status: TicketStatus.resolved },
+          {
+            where: {
+              companyId,
+              status: TicketStatus.open,
+              id: { [Op.ne]: ticket.id },
+            },
+            transaction,
+          },
+        );
+      }
+
+      await transaction.commit();
     } catch (error) {
+      await transaction.rollback();
+
       if (error instanceof UniqueConstraintError) {
         throw new ConflictException(
           'An open ticket of this type already exists for this company',
@@ -112,6 +143,16 @@ export class TicketsService {
 
       throw new UnprocessableEntityException(
         `Cannot find user with role ${UserRole.corporateSecretary} or ${UserRole.director} to create a ticket`,
+      );
+    } else if (type === TicketType.strikeOff) {
+      const director = await this.findUniqueUserByRole(
+        companyId,
+        UserRole.director,
+      );
+      if (director) return director;
+
+      throw new UnprocessableEntityException(
+        `Cannot find user with role ${UserRole.director} to create a ticket`,
       );
     } else {
       throw new BadRequestException('Unsupported ticket type');
