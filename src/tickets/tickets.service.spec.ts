@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Company } from '../../db/models/Company';
 import {
@@ -81,7 +81,7 @@ describe('TicketsService', () => {
             type: TicketType.managementReport,
           }),
         ).rejects.toEqual(
-          new ConflictException(
+          new UnprocessableEntityException(
             `Cannot find user with role accountant to create a ticket`,
           ),
         );
@@ -132,7 +132,7 @@ describe('TicketsService', () => {
         );
       });
 
-      it('if there is no secretary, throw', async () => {
+      it('if there is no secretary or director, throw', async () => {
         const company = await Company.create({ name: 'test' });
 
         await expect(
@@ -141,8 +141,8 @@ describe('TicketsService', () => {
             type: TicketType.registrationAddressChange,
           }),
         ).rejects.toEqual(
-          new ConflictException(
-            `Cannot find user with role corporateSecretary to create a ticket`,
+          new UnprocessableEntityException(
+            `Cannot find user with role corporateSecretary or director to create a ticket`,
           ),
         );
       });
