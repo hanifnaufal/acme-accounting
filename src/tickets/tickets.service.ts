@@ -1,4 +1,5 @@
 import { ConflictException, UnprocessableEntityException, Injectable, BadRequestException } from '@nestjs/common';
+import { UniqueConstraintError } from 'sequelize';
 import { Company } from '../../db/models/Company';
 import {
   Ticket,
@@ -32,13 +33,23 @@ export class TicketsService {
 
     const assignee = await this.findAssignee(companyId, type);
 
-    const ticket = await Ticket.create({
-      companyId,
-      assigneeId: assignee.id,
-      category,
-      type,
-      status: TicketStatus.open,
-    });
+    let ticket: Ticket;
+    try {
+      ticket = await Ticket.create({
+        companyId,
+        assigneeId: assignee.id,
+        category,
+        type,
+        status: TicketStatus.open,
+      });
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) {
+        throw new ConflictException(
+          'An open ticket of this type already exists for this company',
+        );
+      }
+      throw error;
+    }
 
     const ticketDto: TicketDto = {
       id: ticket.id,

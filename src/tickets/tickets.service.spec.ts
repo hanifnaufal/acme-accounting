@@ -146,6 +146,33 @@ describe('TicketsService', () => {
           ),
         );
       });
+
+      it('if there is already an open registrationAddressChange ticket, throw', async () => {
+        const company = await Company.create({ name: 'test' });
+        const user = await User.create({
+          name: 'Test User',
+          role: UserRole.corporateSecretary,
+          companyId: company.id,
+        });
+
+        // Create first ticket
+        await service.create({
+          companyId: company.id,
+          type: TicketType.registrationAddressChange,
+        });
+
+        // Try to create second ticket
+        await expect(
+          service.create({
+            companyId: company.id,
+            type: TicketType.registrationAddressChange,
+          }),
+        ).rejects.toEqual(
+          new ConflictException(
+            'An open ticket of this type already exists for this company',
+          ),
+        );
+      });
     });
   });
 });
