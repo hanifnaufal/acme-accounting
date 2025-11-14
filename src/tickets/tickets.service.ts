@@ -1,4 +1,9 @@
-import { ConflictException, UnprocessableEntityException, Injectable, BadRequestException } from '@nestjs/common';
+import {
+  ConflictException,
+  UnprocessableEntityException,
+  Injectable,
+  BadRequestException,
+} from '@nestjs/common';
 import { UniqueConstraintError } from 'sequelize';
 import { Company } from '../../db/models/Company';
 import {
@@ -26,6 +31,9 @@ export class TicketsService {
         break;
       case TicketType.registrationAddressChange:
         category = TicketCategory.corporate;
+        break;
+      case TicketType.strikeOff:
+        category = TicketCategory.management;
         break;
       default:
         throw new BadRequestException('Unsupported ticket type');
@@ -112,6 +120,16 @@ export class TicketsService {
 
       throw new UnprocessableEntityException(
         `Cannot find user with role ${UserRole.corporateSecretary} or ${UserRole.director} to create a ticket`,
+      );
+    } else if (type === TicketType.strikeOff) {
+      const director = await this.findUniqueUserByRole(
+        companyId,
+        UserRole.director,
+      );
+      if (director) return director;
+
+      throw new UnprocessableEntityException(
+        `Cannot find user with role ${UserRole.director} to create a ticket`,
       );
     } else {
       throw new BadRequestException('Unsupported ticket type');
