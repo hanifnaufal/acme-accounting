@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import fs from 'fs';
+import fs from 'fs/promises';
 import path from 'path';
 import { performance } from 'perf_hooks';
 
@@ -24,16 +24,15 @@ export class ReportsService {
     };
   }
 
-  accounts() {
+  async accounts() {
     const tmpDir = 'tmp';
     const outputFile = 'out/accounts.csv';
     const accountBalances: Record<string, number> = {};
-    fs.readdirSync(tmpDir).forEach((file) => {
+    const files = await fs.readdir(tmpDir);
+    for (const file of files) {
       if (file.endsWith('.csv')) {
-        const lines = fs
-          .readFileSync(path.join(tmpDir, file), 'utf-8')
-          .trim()
-          .split('\n');
+        const content = await fs.readFile(path.join(tmpDir, file), 'utf-8');
+        const lines = content.trim().split('\n');
         for (const line of lines) {
           const [, account, , debit, credit] = line.split(',');
           if (!accountBalances[account]) {
@@ -43,24 +42,23 @@ export class ReportsService {
             parseFloat(String(debit || 0)) - parseFloat(String(credit || 0));
         }
       }
-    });
+    }
     const output = ['Account,Balance'];
     for (const [account, balance] of Object.entries(accountBalances)) {
       output.push(`${account},${balance.toFixed(2)}`);
     }
-    fs.writeFileSync(outputFile, output.join('\n'));
+    await fs.writeFile(outputFile, output.join('\n'));
   }
 
-  yearly() {
+  async yearly() {
     const tmpDir = 'tmp';
     const outputFile = 'out/yearly.csv';
     const cashByYear: Record<string, number> = {};
-    fs.readdirSync(tmpDir).forEach((file) => {
+    const files = await fs.readdir(tmpDir);
+    for (const file of files) {
       if (file.endsWith('.csv') && file !== 'yearly.csv') {
-        const lines = fs
-          .readFileSync(path.join(tmpDir, file), 'utf-8')
-          .trim()
-          .split('\n');
+        const content = await fs.readFile(path.join(tmpDir, file), 'utf-8');
+        const lines = content.trim().split('\n');
         for (const line of lines) {
           const [date, account, , debit, credit] = line.split(',');
           if (account === 'Cash') {
@@ -73,17 +71,17 @@ export class ReportsService {
           }
         }
       }
-    });
+    }
     const output = ['Financial Year,Cash Balance'];
     Object.keys(cashByYear)
       .sort()
       .forEach((year) => {
         output.push(`${year},${cashByYear[year].toFixed(2)}`);
       });
-    fs.writeFileSync(outputFile, output.join('\n'));
+    await fs.writeFile(outputFile, output.join('\n'));
   }
 
-  fs() {
+  async fs() {
     const tmpDir = 'tmp';
     const outputFile = 'out/fs.csv';
     const categories = {
@@ -125,23 +123,22 @@ export class ReportsService {
         }
       }
     }
-    fs.readdirSync(tmpDir).forEach((file) => {
+    const files = await fs.readdir(tmpDir);
+    for (const file of files) {
       if (file.endsWith('.csv') && file !== 'fs.csv') {
-        const lines = fs
-          .readFileSync(path.join(tmpDir, file), 'utf-8')
-          .trim()
-          .split('\n');
+        const content = await fs.readFile(path.join(tmpDir, file), 'utf-8');
+        const lines = content.trim().split('\n');
 
         for (const line of lines) {
           const [, account, , debit, credit] = line.split(',');
 
-          if (balances.hasOwnProperty(account)) {
+          if (Object.prototype.hasOwnProperty.call(balances, account)) {
             balances[account] +=
               parseFloat(String(debit || 0)) - parseFloat(String(credit || 0));
           }
         }
       }
-    });
+    }
 
     const output: string[] = [];
     output.push('Basic Financial Statement');
@@ -196,16 +193,17 @@ export class ReportsService {
     output.push(
       `Assets = Liabilities + Equity, ${totalAssets.toFixed(2)} = ${(totalLiabilities + totalEquity).toFixed(2)}`,
     );
-    fs.writeFileSync(outputFile, output.join('\n'));
+    await fs.writeFile(outputFile, output.join('\n'));
   }
 
-  generateReport() {
+  async generateReport() {
     this.status = ReportStatus.Starting;
     const start = performance.now();
-    this.accounts();
-    this.yearly();
-    this.fs();
+    await this.accounts();
+    await this.yearly();
+    await this.fs();
     this.status = ReportStatus.Finished;
-    this.processingTime = ((performance.now() - start) / 1000).toFixed(2);
+    const end = performance.now();
+    this.processingTime = ((end - start) / 1000).toFixed(2);
   }
 }
