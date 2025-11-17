@@ -17,6 +17,12 @@ export class ReportsService {
   private status: ReportStatus = ReportStatus.Idle;
   private processingTime: string | null = null;
 
+  private readonly inputDir: string = 'tmp';
+  private readonly outputDir: string = 'out';
+  private readonly accountsFile: string = 'accounts.csv';
+  private readonly yearlyFile: string = 'yearly.csv';
+  private readonly fsFile: string = 'fs.csv';
+
   getState() {
     return {
       status: this.status,
@@ -24,21 +30,18 @@ export class ReportsService {
     };
   }
 
-  async generateReport() {
-    this.status = ReportStatus.Starting;
-    this.processingTime = null;
-    const start = performance.now();
-    const tmpDir = 'tmp';
-
+  private async readAndProcessCsvData(): Promise<{
+    accountBalances: Record<string, number>;
+    cashByYear: Record<string, number>;
+  }> {
     const accountBalances: Record<string, number> = {};
     const cashByYear: Record<string, number> = {};
 
-    this.status = ReportStatus.ReadingFile;
-    const files = await fs.readdir(tmpDir);
+    const files = await fs.readdir(this.inputDir);
     const csvFiles = files.filter((file) => file.endsWith('.csv'));
 
     const fileReadPromises = csvFiles.map((file) =>
-      fs.readFile(path.join(tmpDir, file), 'utf-8'),
+      fs.readFile(path.join(this.inputDir, file), 'utf-8'),
     );
 
     const fileContents = await Promise.all(fileReadPromises);
@@ -48,37 +51,49 @@ export class ReportsService {
       for (const line of lines) {
         const [date, account, , debit, credit] = line.split(',');
 
-        if (!accountBalances[account]) accountBalances[account] = 0;
         const currentBalance =
           parseFloat(String(debit || 0)) - parseFloat(String(credit || 0));
-        accountBalances[account] += currentBalance;
+        accountBalances[account] =
+          (accountBalances[account] ?? 0) + currentBalance;
 
         if (account === 'Cash') {
           const year = new Date(date).getFullYear();
-          if (!cashByYear[year]) cashByYear[year] = 0;
-
-          cashByYear[year] += currentBalance;
+          cashByYear[year] = (cashByYear[year] ?? 0) + currentBalance;
         }
       }
     }
 
+    return { accountBalances, cashByYear };
+  }
+
+  async generateReport() {
+    this.status = ReportStatus.Starting;
+    this.processingTime = null;
+    const start = performance.now();
+
+    this.status = ReportStatus.ReadingFile;
+    const { accountBalances, cashByYear } = await this.readAndProcessCsvData();
+
     this.status = ReportStatus.WritingFile;
-    await Promise.all([
-      this.writeAccountFile(accountBalances),
-      this.writeYearlyFile(cashByYear),
-      this.writeFSFile(accountBalances),
-    ]).catch((err) => {
-      this.status = ReportStatus.Failed;
-      this.processingTime = ((performance.now() - start) / 1000).toFixed(2);
-      throw err;
-    });
+    await this.writeFiles(accountBalances, cashByYear);
 
     this.status = ReportStatus.Finished;
     this.processingTime = ((performance.now() - start) / 1000).toFixed(2);
   }
 
-  async writeAccountFile(accountBalances: Record<string, number>) {
-    const outputFile = 'out/accounts.csv';
+  private async writeFiles(
+    accountBalances: Record<string, number>,
+    cashByYear: Record<string, number>,
+  ) {
+    await Promise.all([
+      this.writeAccountFile(accountBalances),
+      this.writeYearlyFile(cashByYear),
+      this.writeFSFile(accountBalances),
+    ]);
+  }
+
+  private async writeAccountFile(accountBalances: Record<string, number>) {
+    const outputFile = path.join(this.outputDir, this.accountsFile);
     const output = ['Account,Balance'];
     for (const [account, balance] of Object.entries(accountBalances)) {
       output.push(`${account},${balance.toFixed(2)}`);
@@ -87,8 +102,8 @@ export class ReportsService {
     await fs.writeFile(outputFile, output.join('\n'));
   }
 
-  async writeYearlyFile(cashByYear: Record<string, number>) {
-    const outputFile = 'out/yearly.csv';
+  private async writeYearlyFile(cashByYear: Record<string, number>) {
+    const outputFile = path.join(this.outputDir, this.yearlyFile);
     const output = ['Financial Year,Cash Balance'];
     Object.keys(cashByYear)
       .sort()
@@ -98,8 +113,8 @@ export class ReportsService {
     await fs.writeFile(outputFile, output.join('\n'));
   }
 
-  async writeFSFile(accountBalances: Record<string, number>) {
-    const outputFile = 'out/fs.csv';
+  private async writeFSFile(accountBalances: Record<string, number>) {
+    const outputFile = path.join(this.outputDir, this.fsFile);
     const categories = {
       'Income Statement': {
         Revenues: ['Sales Revenue'],
