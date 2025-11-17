@@ -7,19 +7,13 @@ export class ReportsController {
 
   @Get()
   report() {
-    return {
-      'accounts.csv': this.reportsService.state('accounts'),
-      'yearly.csv': this.reportsService.state('yearly'),
-      'fs.csv': this.reportsService.state('fs'),
-    };
+    return this.reportsService.getState();
   }
 
   @Post()
   @HttpCode(201)
   generate() {
-    this.reportsService.accounts();
-    this.reportsService.yearly();
-    this.reportsService.fs();
+    this.reportsService.generateReport();
     return { message: 'finished' };
   }
 }

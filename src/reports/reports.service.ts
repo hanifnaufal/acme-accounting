@@ -3,21 +3,28 @@ import fs from 'fs';
 import path from 'path';
 import { performance } from 'perf_hooks';
 
+export enum ReportStatus {
+  Idle = 'idle',
+  Starting = 'starting',
+  ReadingFile = 'reading file',
+  WritingFile = 'writing file',
+  Finished = 'finished',
+  Failed = 'failed',
+}
+
 @Injectable()
 export class ReportsService {
-  private states = {
-    accounts: 'idle',
-    yearly: 'idle',
-    fs: 'idle',
-  };
+  private status: ReportStatus = ReportStatus.Idle;
+  private processingTime: string | null = null;
 
-  state(scope: string) {
-    return this.states[scope];
+  getState() {
+    return {
+      status: this.status,
+      processingTime: this.processingTime,
+    };
   }
 
   accounts() {
-    this.states.accounts = 'starting';
-    const start = performance.now();
     const tmpDir = 'tmp';
     const outputFile = 'out/accounts.csv';
     const accountBalances: Record<string, number> = {};
@@ -42,12 +49,9 @@ export class ReportsService {
       output.push(`${account},${balance.toFixed(2)}`);
     }
     fs.writeFileSync(outputFile, output.join('\n'));
-    this.states.accounts = `finished in ${((performance.now() - start) / 1000).toFixed(2)}`;
   }
 
   yearly() {
-    this.states.yearly = 'starting';
-    const start = performance.now();
     const tmpDir = 'tmp';
     const outputFile = 'out/yearly.csv';
     const cashByYear: Record<string, number> = {};
@@ -77,12 +81,9 @@ export class ReportsService {
         output.push(`${year},${cashByYear[year].toFixed(2)}`);
       });
     fs.writeFileSync(outputFile, output.join('\n'));
-    this.states.yearly = `finished in ${((performance.now() - start) / 1000).toFixed(2)}`;
   }
 
   fs() {
-    this.states.fs = 'starting';
-    const start = performance.now();
     const tmpDir = 'tmp';
     const outputFile = 'out/fs.csv';
     const categories = {
@@ -196,6 +197,15 @@ export class ReportsService {
       `Assets = Liabilities + Equity, ${totalAssets.toFixed(2)} = ${(totalLiabilities + totalEquity).toFixed(2)}`,
     );
     fs.writeFileSync(outputFile, output.join('\n'));
-    this.states.fs = `finished in ${((performance.now() - start) / 1000).toFixed(2)}`;
+  }
+
+  generateReport() {
+    this.status = ReportStatus.Starting;
+    const start = performance.now();
+    this.accounts();
+    this.yearly();
+    this.fs();
+    this.status = ReportStatus.Finished;
+    this.processingTime = ((performance.now() - start) / 1000).toFixed(2);
   }
 }
