@@ -3,6 +3,7 @@ import {
   UnprocessableEntityException,
   Injectable,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import { UniqueConstraintError, Op } from 'sequelize';
 import { Company } from '../../db/models/Company';
@@ -17,8 +18,11 @@ import { NewTicketDto, TicketDto } from './tickets.dto';
 
 @Injectable()
 export class TicketsService {
+  private readonly logger = new Logger(TicketsService.name);
+
   async findAll() {
-    return await Ticket.findAll({ include: [Company, User] });
+    const tickets = await Ticket.findAll({ include: [Company, User] });
+    return tickets;
   }
 
   async create(newTicketDto: NewTicketDto): Promise<TicketDto> {
@@ -73,8 +77,13 @@ export class TicketsService {
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
+      this.logger.error(
+        `Failed to create ticket: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
 
       if (error instanceof UniqueConstraintError) {
+        this.logger.warn('Duplicate ticket constraint violation');
         throw new ConflictException(
           'An open ticket of this type already exists for this company',
         );
@@ -104,6 +113,9 @@ export class TicketsService {
     });
 
     if (users.length > 1) {
+      this.logger.warn(
+        `Multiple users found with role ${role}, cannot assign ticket`,
+      );
       throw new ConflictException(
         `Multiple users with role ${role}. Cannot create a ticket`,
       );
@@ -122,10 +134,11 @@ export class TicketsService {
         order: [['createdAt', 'DESC']],
       });
 
-      if (!accountants.length)
+      if (!accountants.length) {
         throw new UnprocessableEntityException(
           `Cannot find user with role ${UserRole.accountant} to create a ticket`,
         );
+      }
 
       return accountants[0];
     } else if (type === TicketType.registrationAddressChange) {
