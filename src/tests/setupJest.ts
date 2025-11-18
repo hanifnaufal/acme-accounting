@@ -11,18 +11,18 @@ beforeEach(async () => {
   await cleanTables();
 });
 
-export async function cleanTables() {
-  const module: TestingModule = await Test.createTestingModule({
-    imports: [DbModule],
-  }).compile();
+let cleanModule: TestingModule;
 
-  try {
-    const models: ModelCtor<Model>[] = [Ticket, User, Company];
-    for (const model of models) {
-      await cleanTable(model);
-    }
-  } finally {
-    await module.close();
+export async function cleanTables() {
+  if (!cleanModule) {
+    cleanModule = await Test.createTestingModule({
+      imports: [DbModule],
+    }).compile();
+  }
+
+  const models: ModelCtor<Model>[] = [Ticket, User, Company];
+  for (const model of models) {
+    await cleanTable(model);
   }
 
   async function cleanTable<T extends Model>(model: ModelCtor<T>) {
@@ -38,3 +38,9 @@ export async function cleanTables() {
     }
   }
 }
+
+afterAll(async () => {
+  if (cleanModule) {
+    await cleanModule.close();
+  }
+});
