@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import fs from 'fs/promises';
 import path from 'path';
 
 @Injectable()
 export class FileWriterService {
+  private readonly logger = new Logger(FileWriterService.name);
   private readonly outputDir: string = 'out';
   private readonly accountsFile: string = 'accounts.csv';
   private readonly yearlyFile: string = 'yearly.csv';
@@ -56,6 +57,7 @@ export class FileWriterService {
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to write financial statement: ${errorMessage}`);
       throw new Error(`Failed to write financial statement: ${errorMessage}`);
     }
   }

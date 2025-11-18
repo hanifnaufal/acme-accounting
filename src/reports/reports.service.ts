@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { performance } from 'perf_hooks';
 import { DataProcessorService } from './data-processor.service';
 import { FileWriterService } from './file-writer.service';
@@ -15,6 +15,7 @@ enum ReportStatus {
 
 @Injectable()
 export class ReportsService {
+  private readonly logger = new Logger(ReportsService.name);
   private status: ReportStatus = ReportStatus.Idle;
   private processingTime: string | null = null;
 
@@ -56,6 +57,9 @@ export class ReportsService {
       this.processingTime = ((performance.now() - start) / 1000).toFixed(2);
     } catch (error) {
       this.status = ReportStatus.Failed;
+      this.logger.error(
+        `Failed to generate report: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
