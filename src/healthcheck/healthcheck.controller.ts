@@ -5,9 +5,11 @@ import { User } from '../../db/models/User';
 export class HealthcheckController {
   @Get()
   async ping() {
-    await User.findAll();
+    if (!User.sequelize) throw new Error('Database not initialized');
+    await User.sequelize.authenticate();
     return {
-      OK: true,
+      ok: true,
+      database: true,
     };
   }
 }

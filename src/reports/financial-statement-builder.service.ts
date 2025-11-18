@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 interface FinancialCategories {
   'Income Statement': {
@@ -20,6 +20,7 @@ interface FinancialStatementSection {
 
 @Injectable()
 export class FinancialStatementBuilderService {
+  private readonly logger = new Logger(FinancialStatementBuilderService.name);
   private readonly financialCategories: FinancialCategories = {
     'Income Statement': {
       Revenues: ['Sales Revenue'],

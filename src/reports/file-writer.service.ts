@@ -1,9 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import fs from 'fs/promises';
 import path from 'path';
+import { FileIOError } from './errors';
+
+enum FileContext {
+  Accounts = 'accounts file',
+  Yearly = 'yearly file',
+  FinancialStatement = 'financial statement',
+}
 
 @Injectable()
 export class FileWriterService {
+  private readonly logger = new Logger(FileWriterService.name);
   private readonly outputDir: string = 'out';
   private readonly accountsFile: string = 'accounts.csv';
   private readonly yearlyFile: string = 'yearly.csv';
@@ -28,7 +36,11 @@ export class FileWriterService {
       output.push(`${account},${balance.toFixed(2)}`);
     }
 
-    await fs.writeFile(outputFile, output.join('\n'));
+    await this.safeWriteFile(
+      outputFile,
+      output.join('\n'),
+      FileContext.Accounts,
+    );
   }
 
   private async writeYearlyFile(cashByYear: Record<string, number>) {
@@ -39,7 +51,7 @@ export class FileWriterService {
       .forEach((year) => {
         output.push(`${year},${cashByYear[year].toFixed(2)}`);
       });
-    await fs.writeFile(outputFile, output.join('\n'));
+    await this.safeWriteFile(outputFile, output.join('\n'), FileContext.Yearly);
   }
 
   private async writeFSFile(statement: string[]) {
@@ -51,12 +63,26 @@ export class FileWriterService {
     outputFile: string,
     content: string[],
   ): Promise<void> {
+    await this.safeWriteFile(
+      outputFile,
+      content.join('\n'),
+      FileContext.FinancialStatement,
+    );
+  }
+
+  private async safeWriteFile(
+    outputFile: string,
+    content: string,
+    context: string,
+  ): Promise<void> {
     try {
-      await fs.writeFile(outputFile, content.join('\n'));
+      await fs.writeFile(outputFile, content);
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Failed to write financial statement: ${errorMessage}`);
+      const fullMessage = `Failed to write ${context}: ${errorMessage}`;
+      this.logger.error(fullMessage);
+      throw new FileIOError(fullMessage, error as Error);
     }
   }
 }

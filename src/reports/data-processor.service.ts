@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import fs from 'fs/promises';
 import path from 'path';
+import { FileIOError } from './errors';
 
 @Injectable()
 export class DataProcessorService {
+  private readonly logger = new Logger(DataProcessorService.name);
   private readonly inputDir: string = 'tmp';
 
   async readAndProcessCsvData(): Promise<{
@@ -13,14 +15,33 @@ export class DataProcessorService {
     const accountBalances: Record<string, number> = {};
     const cashByYear: Record<string, number> = {};
 
-    const files = await fs.readdir(this.inputDir);
+    let files: string[];
+    try {
+      files = await fs.readdir(this.inputDir);
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      const fullMessage = `Failed to read input directory: ${errorMessage}`;
+      this.logger.error(fullMessage);
+      throw new FileIOError(fullMessage, error as Error);
+    }
+
     const csvFiles = files.filter((file) => file.endsWith('.csv'));
 
     const fileReadPromises = csvFiles.map((file) =>
       fs.readFile(path.join(this.inputDir, file), 'utf-8'),
     );
 
-    const fileContents = await Promise.all(fileReadPromises);
+    let fileContents: string[];
+    try {
+      fileContents = await Promise.all(fileReadPromises);
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      const fullMessage = `Failed to read CSV files: ${errorMessage}`;
+      this.logger.error(fullMessage);
+      throw new FileIOError(fullMessage, error as Error);
+    }
 
     for (const content of fileContents) {
       const lines = content.trim().split('\n');

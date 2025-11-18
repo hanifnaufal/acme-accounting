@@ -16,14 +16,19 @@ import { TicketsService } from './tickets.service';
 
 describe('TicketsService', () => {
   let service: TicketsService;
+  let module: TestingModule;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+  beforeAll(async () => {
+    module = await Test.createTestingModule({
       providers: [TicketsService],
       imports: [DbModule],
     }).compile();
 
     service = module.get<TicketsService>(TicketsService);
+  });
+
+  afterAll(async () => {
+    await module.close();
   });
 
   it('findAll returns tickets with relations', async () => {
