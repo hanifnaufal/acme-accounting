@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import fs from 'fs/promises';
 import path from 'path';
+import { FileIOError } from './errors';
 
 @Injectable()
 export class DataProcessorService {
@@ -18,10 +19,11 @@ export class DataProcessorService {
     try {
       files = await fs.readdir(this.inputDir);
     } catch (error) {
-      this.logger.error(
-        `Failed to read input directory: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-      throw error;
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      const fullMessage = `Failed to read input directory: ${errorMessage}`;
+      this.logger.error(fullMessage);
+      throw new FileIOError(fullMessage, error as Error);
     }
 
     const csvFiles = files.filter((file) => file.endsWith('.csv'));
@@ -34,10 +36,11 @@ export class DataProcessorService {
     try {
       fileContents = await Promise.all(fileReadPromises);
     } catch (error) {
-      this.logger.error(
-        `Failed to read CSV files: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-      throw error;
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      const fullMessage = `Failed to read CSV files: ${errorMessage}`;
+      this.logger.error(fullMessage);
+      throw new FileIOError(fullMessage, error as Error);
     }
 
     for (const content of fileContents) {
